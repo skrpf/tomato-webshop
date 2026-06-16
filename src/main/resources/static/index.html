@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tomato Webshop</title>
+    <style>
+        /* Base App Styling */
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f4f9; margin: 0; padding: 0; }
+        .navbar { background: white; padding: 15px 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 100; }
+        .logo { color: #e53935; font-size: 1.8rem; font-weight: bold; margin: 0; cursor: pointer; }
+        .cart-btn { background: #e53935; color: white; border: none; padding: 10px 20px; border-radius: 20px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        .cart-btn:hover { background: #d32f2f; }
+        
+        /* Layout & Views */
+        .container { padding: 20px; max-width: 1000px; margin: 0 auto; }
+        .view { display: none; } /* This is the magic SPA class */
+        .view.active { display: block; }
+        
+        /* Components */
+        .grid { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; }
+        .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); width: 300px; cursor: pointer; transition: transform 0.2s; border: 1px solid transparent;}
+        .card:hover { transform: translateY(-5px); border-color: #e53935;}
+        .menu-item { display: flex; justify-content: space-between; align-items: center; padding: 15px 0; border-bottom: 1px solid #eee; }
+        .btn-small { background: #e53935; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        
+        /* Cart Modal */
+        #cart-modal { display: none; position: fixed; right: 0; top: 0; width: 350px; height: 100%; background: white; box-shadow: -5px 0 15px rgba(0,0,0,0.1); z-index: 200; padding: 20px; box-sizing: border-box; overflow-y: auto;}
+        .close-cart { background: none; border: none; font-size: 1.5rem; cursor: pointer; position: absolute; right: 20px; }
+        .cart-item { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 0.9rem;}
+        
+        /* Forms */
+        .input-group { margin-bottom: 15px; }
+        .input-group label { display: block; margin-bottom: 5px; font-weight: bold; }
+        .input-group input, .input-group textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; }
+        .btn-large { background: #4CAF50; color: white; border: none; padding: 15px; width: 100%; border-radius: 6px; font-size: 1.1rem; cursor: pointer; margin-top: 10px;}
+    </style>
+</head>
+<body>
+
+    <nav class="navbar">
+        <h1 class="logo" onclick="switchView('home-view')">🍅 Tomato</h1>
+        <div>
+            <button onclick="loadAdminDashboard()" style="margin-right: 15px; background: #333; color: white; border: none; padding: 10px 15px; border-radius: 20px; cursor: pointer;">Admin Panel</button>
+            
+            <button id="history-btn" onclick="loadOrderHistory()" style="display: none; margin-right: 15px; background: #2196F3; color: white; border: none; padding: 10px 15px; border-radius: 20px; cursor: pointer;">My Orders</button>
+
+            <button id="auth-btn" onclick="switchView('auth-view')" style="margin-right: 15px; background: white; border: 1px solid #ccc; padding: 10px 15px; border-radius: 20px; cursor: pointer;">Login / Sign Up</button>
+            <button class="cart-btn" onclick="toggleCart()">🛒 Cart (<span id="cart-count">0</span>)</button>
+        </div>
+    </nav>
+
+    <div id="cart-modal">
+        <button class="close-cart" onclick="toggleCart()">×</button>
+        <h2>Your Cart</h2>
+        <div id="cart-items">Your cart is empty.</div>
+        <hr>
+        <h3>Total: ₹<span id="cart-total">0</span></h3>
+        <button class="btn-large" onclick="proceedToCheckout()" style="background: #e53935;">Checkout</button>
+    </div>
+
+    <div class="container">
+        
+        <div id="auth-view" class="view" style="text-align: center; padding-top: 50px;">
+            <h2>Welcome to Tomato</h2>
+            
+            <div id="login-section">
+                <h3>Login</h3>
+                <input type="text" id="login-username" placeholder="Username" style="padding: 8px; margin: 5px; width: 200px;"><br>
+                <input type="password" id="login-password" placeholder="Password" style="padding: 8px; margin: 5px; width: 200px;"><br>
+                <button onclick="loginUser()" class="btn-large" style="width: 220px; background: #e53935;">Login</button>
+                <p style="margin-top: 20px;">Don't have an account? <a href="#" onclick="toggleAuth('register')">Register here</a></p>
+            </div>
+
+            <div id="register-section" style="display: none;">
+                <h3>Create Account</h3>
+                <input type="text" id="reg-username" placeholder="Choose a Username" style="padding: 8px; margin: 5px; width: 250px;"><br>
+                <input type="password" id="reg-password" placeholder="Choose a Password" style="padding: 8px; margin: 5px; width: 250px;"><br>
+                <input type="text" id="reg-fullname" placeholder="Full Name" style="padding: 8px; margin: 5px; width: 250px;"><br>
+                <input type="text" id="reg-address" placeholder="Default Delivery Address" style="padding: 8px; margin: 5px; width: 250px;"><br>
+                <button onclick="registerUser()" class="btn-large" style="width: 270px; background: #4CAF50;">Sign Up</button>
+                <p style="margin-top: 20px;">Already have an account? <a href="#" onclick="toggleAuth('login')">Login here</a></p>
+            </div>
+        </div>
+
+        <div id="home-view" class="view active">
+            <h2>Popular Restaurants</h2>
+            <div id="restaurant-grid" class="grid">Loading...</div>
+        </div>
+
+        <div id="menu-view" class="view">
+            <button onclick="switchView('home-view')" style="margin-bottom:20px; cursor:pointer;">← Back to Restaurants</button>
+            <h2 id="current-restaurant-name">Restaurant Menu</h2>
+            <div id="menu-list"></div>
+        </div>
+
+        <div id="checkout-view" class="view">
+            <button onclick="switchView('menu-view')" style="margin-bottom:20px; cursor:pointer;">← Back to Menu</button>
+            <h2>Delivery Details</h2>
+            <div style="background: white; padding: 20px; border-radius: 8px; max-width: 500px;">
+                <div class="input-group">
+                    <label>Full Name</label>
+                    <input type="text" id="cust-name" placeholder="Full Name" required>
+                </div>
+                <div class="input-group">
+                    <label>Delivery Address</label>
+                    <textarea id="cust-address" rows="3" placeholder="Delivery Address..." required></textarea>
+                </div>
+                <button class="btn-large" onclick="confirmOrder()">Confirm & Pay</button>
+            </div>
+        </div>
+
+        <div id="admin-view" class="view">
+            <button onclick="switchView('home-view')" style="margin-bottom:20px; cursor:pointer;">← Back to Store</button>
+            <h2>Admin Control Room: Live Orders</h2>
+            
+            <table style="width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
+                <thead>
+                    <tr style="background: #333; color: white; text-align: left;">
+                        <th style="padding: 15px;">Order ID</th>
+                        <th style="padding: 15px;">Customer Name</th>
+                        <th style="padding: 15px;">Restaurant</th>
+                        <th style="padding: 15px;">Delivery Address</th>
+                        <th style="padding: 15px;">Total (₹)</th>
+                    </tr>
+                </thead>
+                <tbody id="admin-orders-body">
+                    </tbody>
+            </table>
+        </div>
+
+        <div id="history-view" class="view">
+            <button onclick="switchView('home-view')" style="margin-bottom:20px; cursor:pointer;">← Back to Menu</button>
+            <h2>My Order History</h2>
+            
+            <table style="width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
+                <thead>
+                    <tr style="background: #2196F3; color: white; text-align: left;">
+                        <th style="padding: 15px;">Order ID</th>
+                        <th style="padding: 15px;">Restaurant</th>
+                        <th style="padding: 15px;">Total Paid</th>
+                    </tr>
+                </thead>
+                <tbody id="history-orders-body">
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+
+    <script>
+        let allRestaurants = [];
+        let currentRestaurant = "";
+        let cart = []; 
+
+        let currentUser = JSON.parse(localStorage.getItem('tomatoUser'));
+
+        function toggleAuth(type) {
+            document.getElementById('login-section').style.display = type === 'login' ? 'block' : 'none';
+            document.getElementById('register-section').style.display = type === 'register' ? 'block' : 'none';
+        }
+
+        function registerUser() {
+            const payload = {
+                username: document.getElementById('reg-username').value,
+                password: document.getElementById('reg-password').value,
+                fullName: document.getElementById('reg-fullname').value,
+                defaultAddress: document.getElementById('reg-address').value
+            };
+
+            fetch('/api/users/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            })
+            .then(res => res.json())
+            .then(data => {
+                alert(data.message);
+                if(data.success) toggleAuth('login'); 
+            });
+        }
+
+        function loginUser() {
+            const payload = {
+                username: document.getElementById('login-username').value,
+                password: document.getElementById('login-password').value
+            };
+
+            fetch('/api/users/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            })
+            .then(res => res.json())
+            .then(data => {
+                if(data.success) {
+                    alert(data.message);
+                    localStorage.setItem('tomatoUser', JSON.stringify(data.user));
+                    currentUser = data.user;
+                    checkLoginState();
+                    switchView('home-view'); 
+                } else {
+                    alert(data.message);
+                }
+            });
+        }
+
+        function logoutUser() {
+            localStorage.removeItem('tomatoUser'); 
+            currentUser = null;
+            checkLoginState();
+            alert("Logged out successfully!");
+        }
+
+        function checkLoginState() {
+            const authBtn = document.getElementById('auth-btn');
+            const historyBtn = document.getElementById('history-btn'); // Link the new button
+            
+            if (currentUser) {
+                authBtn.innerText = `👤 ${currentUser.fullName} (Logout)`;
+                authBtn.onclick = logoutUser;
+                historyBtn.style.display = 'inline-block'; // SHOW history button
+                
+                const nameField = document.getElementById('cust-name');
+                const addrField = document.getElementById('cust-address');
+                if(nameField) nameField.value = currentUser.fullName;
+                if(addrField) addrField.value = currentUser.defaultAddress;
+            } else {
+                authBtn.innerText = "Login / Sign Up";
+                authBtn.onclick = () => switchView('auth-view');
+                historyBtn.style.display = 'none'; // HIDE history button
+                
+                const nameField = document.getElementById('cust-name');
+                const addrField = document.getElementById('cust-address');
+                if(nameField) nameField.value = "";
+                if(addrField) addrField.value = "";
+            }
+        }
+
+        window.onload = () => {
+            checkLoginState(); 
+            fetch('/api/restaurants')
+                .then(res => res.json())
+                .then(data => {
+                    allRestaurants = data;
+                    renderHome();
+                });
+        };
+
+        function renderHome() {
+            const grid = document.getElementById('restaurant-grid');
+            grid.innerHTML = '';
+            allRestaurants.forEach(r => {
+                grid.innerHTML += `
+                    <div class="card" onclick="renderMenu('${r.name}')">
+                        <h3>${r.name}</h3>
+                        <p style="color:#888;">📍 ${r.location}</p>
+                    </div>
+                `;
+            });
+        }
+
+        function renderMenu(restaurantName) {
+            currentRestaurant = restaurantName;
+            document.getElementById('current-restaurant-name').innerText = restaurantName + " Menu";
+            
+            const restaurant = allRestaurants.find(r => r.name === restaurantName);
+            const menuList = document.getElementById('menu-list');
+            menuList.innerHTML = '';
+
+            restaurant.menu.forEach(item => {
+                menuList.innerHTML += `
+                    <div class="menu-item">
+                        <div>
+                            <strong>${item.name}</strong><br>
+                            <span style="color:#666;">₹${item.price}</span>
+                        </div>
+                        <button class="btn-small" onclick="addToCart('${item.name}', ${item.price})">ADD</button>
+                    </div>
+                `;
+            });
+            switchView('menu-view');
+        }
+
+        function addToCart(itemName, price) {
+            const existingItem = cart.find(item => item.name === itemName);
+            
+            if (existingItem) {
+                existingItem.quantity += 1;
+            } else {
+                cart.push({ name: itemName, price: price, quantity: 1 });
+            }
+            
+            updateCartUI();
+            
+            document.getElementById('cart-modal').style.display = 'block';
+            setTimeout(() => { if(document.getElementById('checkout-view').classList.contains('active') == false) document.getElementById('cart-modal').style.display = 'none'; }, 1500);
+        }
+
+        function removeFromCart(itemName) {
+            const existingItem = cart.find(item => item.name === itemName);
+            
+            if (existingItem) {
+                existingItem.quantity -= 1;
+                if (existingItem.quantity <= 0) {
+                    cart = cart.filter(item => item.name !== itemName);
+                }
+            }
+            updateCartUI();
+        }
+
+        function updateCartUI() {
+            const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
+            document.getElementById('cart-count').innerText = totalItems;
+            
+            const itemsDiv = document.getElementById('cart-items');
+            
+            if (cart.length === 0) {
+                itemsDiv.innerHTML = "Your cart is empty.";
+                document.getElementById('cart-total').innerText = "0";
+                return;
+            }
+
+            let total = 0;
+            itemsDiv.innerHTML = '';
+            
+            cart.forEach(item => {
+                const itemTotal = item.price * item.quantity;
+                total += itemTotal;
+                
+                itemsDiv.innerHTML += `
+                    <div class="cart-item" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; border-bottom:1px solid #eee; padding-bottom:10px;">
+                        <div style="flex: 1;">
+                            <strong>${item.name}</strong><br>
+                            <span style="color:#666;">₹${item.price}</span>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            <button class="btn-small" style="padding:4px 10px; background:#ccc; color:#333;" onclick="removeFromCart('${item.name}')">-</button>
+                            <strong>${item.quantity}</strong>
+                            <button class="btn-small" style="padding:4px 10px;" onclick="addToCart('${item.name}', ${item.price})">+</button>
+                        </div>
+                    </div>`;
+            });
+            document.getElementById('cart-total').innerText = total;
+        }
+
+        function toggleCart() {
+            const modal = document.getElementById('cart-modal');
+            modal.style.display = modal.style.display === 'block' ? 'none' : 'block';
+        }
+
+        function proceedToCheckout() {
+            if(cart.length === 0) {
+                alert("Add some items first!");
+                return;
+            }
+            toggleCart();
+            switchView('checkout-view');
+        }
+
+        function confirmOrder() {
+            const address = document.getElementById('cust-address').value;
+            const name = document.getElementById('cust-name').value;
+            
+            if(!address || !name) {
+                alert("Please fill in all details!");
+                return;
+            }
+
+            const finalTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+
+            const orderData = {
+                customerName: name,
+                restaurantName: currentRestaurant,
+                address: address, 
+                totalAmount: finalTotal
+            };
+
+            fetch('/api/orders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(orderData)
+            })
+            .then(response => response.json())
+            .then(data => {
+                alert(`✅ ${data.message}\n\nDelivering to: ${address}\nEstimated Time: ${data.eta}\nTotal Paid: ₹${finalTotal}`);
+                
+                let deliveryRestaurant = currentRestaurant; 
+                setTimeout(() => {
+                    alert(`🔔 DING DONG!\n\n[Developer Fast-Forward: ${data.eta} elapsed]\nYour order from ${deliveryRestaurant} has arrived!`);
+                }, 10000); 
+
+                cart = [];
+                updateCartUI();
+                switchView('home-view');
+                
+                if (!currentUser) {
+                    document.getElementById('cust-address').value = "";
+                    document.getElementById('cust-name').value = "";
+                }
+            })
+            .catch(error => {
+                alert("Error connecting to server!");
+                console.error('Error:', error);
+            });
+        }
+
+        function switchView(viewId) {
+            document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+            document.getElementById(viewId).classList.add('active');
+        }
+
+        function loadAdminDashboard() {
+            fetch('/api/admin/orders')
+                .then(response => response.json())
+                .then(orders => {
+                    const tbody = document.getElementById('admin-orders-body');
+                    tbody.innerHTML = ''; 
+                    
+                    if(orders.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="5" style="padding: 15px; text-align: center;">No orders found in the database.</td></tr>';
+                    } else {
+                        orders.forEach(order => {
+                            tbody.innerHTML += `
+                                <tr style="border-bottom: 1px solid #eee;">
+                                    <td style="padding: 15px; font-weight: bold;">#${order.id}</td>
+                                    <td style="padding: 15px;">${order.customerName}</td>
+                                    <td style="padding: 15px; color: #e53935;">${order.restaurantName}</td>
+                                    <td style="padding: 15px;">${order.address}</td>
+                                    <td style="padding: 15px; font-weight: bold;">₹${order.totalAmount}</td>
+                                </tr>
+                            `;
+                        });
+                    }
+                    
+                    switchView('admin-view');
+                })
+                .catch(error => {
+                    alert("Error fetching admin data! Is the server running?");
+                    console.error(error);
+                });
+        }
+
+        // --- NEW: Order History Fetch Logic ---
+        function loadOrderHistory() {
+            if (!currentUser) return;
+            
+            fetch(`/api/users/${currentUser.fullName}/orders`)
+                .then(response => response.json())
+                .then(orders => {
+                    const tbody = document.getElementById('history-orders-body');
+                    tbody.innerHTML = ''; 
+                    
+                    if(orders.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="3" style="padding: 15px; text-align: center;">You haven\'t placed any orders yet!</td></tr>';
+                    } else {
+                        orders.forEach(order => {
+                            tbody.innerHTML += `
+                                <tr style="border-bottom: 1px solid #eee;">
+                                    <td style="padding: 15px; font-weight: bold;">#${order.id}</td>
+                                    <td style="padding: 15px; color: #e53935;">${order.restaurantName}</td>
+                                    <td style="padding: 15px; font-weight: bold;">₹${order.totalAmount}</td>
+                                </tr>
+                            `;
+                        });
+                    }
+                    switchView('history-view');
+                })
+                .catch(error => {
+                    alert("Error fetching your history!");
+                    console.error(error);
+                });
+        }
+    </script>
+</body>
+</html>

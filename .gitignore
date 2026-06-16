@@ -1,0 +1,13 @@
+# Compiled class files
+target/
+*.class
+
+# The Local Database
+webshop.db
+
+# Testing Scripts
+load_test.py
+
+# VS Code and OS settings
+.vscode/
+.DS_Store
