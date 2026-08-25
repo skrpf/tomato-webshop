@@ -1,19 +1,42 @@
 package controllers;
 
 import models.OrderRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.annotation.PostConstruct;
 
+import javax.sql.DataSource;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.Statement;
 
 @RestController
 public class OrderController {
 
-    private static final String DB_URL = "jdbc:sqlite:webshop.db?busy_timeout=5000";
+    // Spring Boot automatically injects the HikariCP Connection Pool here
+    @Autowired
+    private DataSource dataSource;
+
+    // Run this exactly once when the server starts to prevent bottlenecking the API
+    @PostConstruct
+    public void initDatabase() {
+        String createTableSQL = "CREATE TABLE IF NOT EXISTS WebOrders (" +
+                                "id SERIAL PRIMARY KEY, " +
+                                "customerName TEXT, " +
+                                "restaurantName TEXT, " +
+                                "address TEXT, " +
+                                "totalAmount REAL, " +
+                                "eta TEXT)";
+        try (Connection conn = dataSource.getConnection();
+             Statement stmt = conn.createStatement()) {
+            stmt.execute(createTableSQL);
+        } catch (SQLException e) {
+            System.out.println("Order DB Init Error: " + e.getMessage());
+        }
+    }
 
     @PostMapping("/api/orders")
     public String receiveOrder(@RequestBody OrderRequest order) {
@@ -28,6 +51,7 @@ public class OrderController {
         String address = order.getAddress().toLowerCase();
         String calculatedEta = "45 Minutes"; // Default
         
+        // Excellent logic for testing priority routing based on local campus deliveries
         if (address.contains("iit") || address.contains("campus")) {
             calculatedEta = "15 Minutes (Priority Route)";
         } else if (address.contains("downtown")) {
@@ -35,7 +59,7 @@ public class OrderController {
         }
         System.out.println("Assigned ETA: " + calculatedEta);
 
-        // 2. Save the order permanently to SQLite
+        // 2. Save the order permanently to PostgreSQL
         saveOrderToDatabase(order, calculatedEta);
         
         // 3. Send the real ETA back to the browser as JSON
@@ -44,36 +68,20 @@ public class OrderController {
 
     // The JDBC Database Logic
     private void saveOrderToDatabase(OrderRequest order, String eta) {
-        
-        // FIXED: Column names now EXACTLY match what AdminController is looking for!
-        String createTableSQL = "CREATE TABLE IF NOT EXISTS WebOrders (" +
-                                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
-                                "customerName TEXT, " +
-                                "restaurantName TEXT, " +
-                                "address TEXT, " +
-                                "totalAmount REAL, " +
-                                "eta TEXT)";
-                                
         String insertSQL = "INSERT INTO WebOrders (customerName, restaurantName, address, totalAmount, eta) VALUES (?, ?, ?, ?, ?)";
 
-        try (Connection conn = DriverManager.getConnection(DB_URL)) {
+        // Grab a connection from the pool instead of using the raw DriverManager
+        try (Connection conn = dataSource.getConnection();
+             PreparedStatement insertStmt = conn.prepareStatement(insertSQL)) {
+             
+            insertStmt.setString(1, order.getCustomerName());
+            insertStmt.setString(2, order.getRestaurantName());
+            insertStmt.setString(3, order.getAddress());
+            insertStmt.setDouble(4, order.getTotalAmount());
+            insertStmt.setString(5, eta);
+            insertStmt.executeUpdate();
             
-            // 1. Create the table FIRST using a basic Statement
-            try (var stmt = conn.createStatement()) {
-                stmt.execute(createTableSQL);
-            }
-            
-            // 2. NOW it is safe to prepare and execute the INSERT statement
-            try (PreparedStatement insertStmt = conn.prepareStatement(insertSQL)) {
-                insertStmt.setString(1, order.getCustomerName());
-                insertStmt.setString(2, order.getRestaurantName());
-                insertStmt.setString(3, order.getAddress());
-                insertStmt.setDouble(4, order.getTotalAmount());
-                insertStmt.setString(5, eta);
-                insertStmt.executeUpdate();
-            }
-            
-            System.out.println(" Order successfully written to SQLite Database!");
+            System.out.println(" Order successfully written to PostgreSQL Database!");
             System.out.println("-------------------------------\n");
 
         } catch (SQLException e) {

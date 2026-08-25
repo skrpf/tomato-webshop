@@ -1,6 +1,9 @@
 package controllers;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+
+import javax.sql.DataSource;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -11,8 +14,9 @@ import java.util.Map;
 @RequestMapping("/api/admin")
 public class AdminController {
 
-    // Using our newly upgraded connection string!
-    private static final String DB_URL = "jdbc:sqlite:webshop.db?busy_timeout=5000";
+    // Spring Boot automatically injects the HikariCP Connection Pool here!
+    @Autowired
+    private DataSource dataSource;
 
     @GetMapping("/orders")
     public List<Map<String, Object>> getAllOrders() {
@@ -21,7 +25,8 @@ public class AdminController {
         // We select everything from the WebOrders table
         String sql = "SELECT * FROM WebOrders ORDER BY id DESC"; 
         
-        try (Connection conn = DriverManager.getConnection(DB_URL);
+        // Grab a connection from the pool instead of using the raw DriverManager
+        try (Connection conn = dataSource.getConnection();
              Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) {
              
@@ -41,6 +46,6 @@ public class AdminController {
             System.out.println(" Admin Fetch Error: " + e.getMessage());
         }
         
-        return allOrders; // Spring Boot automatically converts this List of Maps into a JSON Array!
+        return allOrders; 
     }
 }

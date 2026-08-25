@@ -1,9 +1,11 @@
 package controllers;
 
 import models.User;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import jakarta.annotation.PostConstruct;
 
+import javax.sql.DataSource;
 import java.sql.*;
 import java.util.HashMap;
 import java.util.Map;
@@ -12,19 +14,22 @@ import java.util.Map;
 @RequestMapping("/api/users") // This adds "/api/users" to the start of all routes below!
 public class UserController {
 
-    private static final String DB_URL = "jdbc:sqlite:webshop.db?busy_timeout=5000";
+    // Spring Boot automatically injects the HikariCP Connection Pool here!
+    @Autowired
+    private DataSource dataSource;
 
     // 1. Initialize the Table
     @PostConstruct
     public void initDatabase() {
         String createTableSQL = "CREATE TABLE IF NOT EXISTS Users (" +
-                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "id SERIAL PRIMARY KEY, " +
                 "username TEXT UNIQUE NOT NULL, " +
                 "password TEXT NOT NULL, " +
                 "fullName TEXT, " +
                 "defaultAddress TEXT)";
                 
-        try (Connection conn = DriverManager.getConnection(DB_URL);
+        // Grab a connection from the pool instead of using the raw DriverManager
+        try (Connection conn = dataSource.getConnection();
              Statement stmt = conn.createStatement()) {
             stmt.execute(createTableSQL);
             System.out.println(" Users database table is ready!");
@@ -39,7 +44,7 @@ public class UserController {
         Map<String, Object> response = new HashMap<>();
         String sql = "INSERT INTO Users (username, password, fullName, defaultAddress) VALUES (?, ?, ?, ?)";
         
-        try (Connection conn = DriverManager.getConnection(DB_URL);
+        try (Connection conn = dataSource.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
              
             pstmt.setString(1, user.getUsername());
@@ -52,8 +57,8 @@ public class UserController {
             response.put("message", "User registered successfully!");
         } catch (SQLException e) {
             response.put("success", false);
-            // Catch the specific error if two people try to use the same username
-            if (e.getMessage().contains("UNIQUE constraint failed")) {
+            // Updated to catch PostgreSQL's specific unique constraint error message
+            if (e.getMessage().contains("duplicate key value") || e.getMessage().contains("UNIQUE constraint failed")) {
                 response.put("message", "Username already exists!");
             } else {
                 response.put("message", "Database error: " + e.getMessage());
@@ -68,7 +73,7 @@ public class UserController {
         Map<String, Object> response = new HashMap<>();
         String sql = "SELECT * FROM Users WHERE username = ? AND password = ?";
         
-        try (Connection conn = DriverManager.getConnection(DB_URL);
+        try (Connection conn = dataSource.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
              
             pstmt.setString(1, loginAttempt.getUsername());
